@@ -234,10 +234,18 @@ function normalizeJobLocation(value) {
   return parts.length ? parts.join(', ') : null;
 }
 
+const googleAnalyticsTag = `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5ZGS3VKJ"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+</script>`;
+
 function renderNotFoundPage() {
   return `<!doctype html>
 <html lang="tr">
 <head>
+  ${googleAnalyticsTag}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
@@ -381,6 +389,7 @@ export function renderJobDetailPage(job, pageUrl) {
   return `<!doctype html>
 <html lang="tr">
 <head>
+  ${googleAnalyticsTag}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)} | ${escapeHtml(organization)}</title>
@@ -535,6 +544,10 @@ app.get('/robots.txt', (req, res) => {
     'Allow: /',
     `Sitemap: ${sitemapUrl}`
   ].join('\n'));
+});
+
+app.get('/openapi.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'openapi.json'));
 });
 
 // --- Distinct Mezuniyetler API ---

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  app,
   connectDatabase,
   createSearchRegex,
   isAllowedPdfUrl,
@@ -70,6 +71,8 @@ test('job detail page emits one JobPosting JSON-LD item with a cleaned location'
 
   const scripts = [...html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
   assert.equal(scripts.length, 1);
+  assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
+  assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
   assert.equal((html.match(/"@type":"JobPosting"/g) || []).length, 1);
   assert.doesNotMatch(html, /itemscope|itemprop=|itemtype=/);
   assert.doesNotMatch(html, /type="`application\/ld\+json`"/);
@@ -77,6 +80,30 @@ test('job detail page emits one JobPosting JSON-LD item with a cleaned location'
   const structuredData = JSON.parse(scripts[0][1]);
   assert.equal(structuredData.jobLocation.name, 'Istanbul');
   assert.equal(structuredData.jobLocation.address.addressLocality, 'Istanbul');
+});
+
+test('static and not-found pages include one Google tag each', async () => {
+  const server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const homeResponse = await fetch(baseUrl);
+    const notFoundResponse = await fetch(`${baseUrl}/not-a-real-page`);
+    const homeHtml = await homeResponse.text();
+    const notFoundHtml = await notFoundResponse.text();
+
+    assert.equal(homeResponse.status, 200);
+    assert.equal(notFoundResponse.status, 404);
+    for (const html of [homeHtml, notFoundHtml]) {
+      assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
+      assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
+    }
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
 });
 
 test('isAllowedPdfUrl only allows HTTPS sbb.gov.tr URLs', () => {
@@ -88,4 +115,23 @@ test('isAllowedPdfUrl only allows HTTPS sbb.gov.tr URLs', () => {
 
 test('connectDatabase rejects missing database configuration', async () => {
   await assert.rejects(() => connectDatabase(undefined), /MONGODB_URI/);
+});
+
+test('OpenAPI document is served from /openapi.json', async () => {
+  const server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/openapi.json`);
+    const document = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(document.openapi, '3.0.3');
+    assert.ok(document.paths['/api/jobs']);
+    assert.ok(document.paths['/api/jobs/{jobId}']);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
 });

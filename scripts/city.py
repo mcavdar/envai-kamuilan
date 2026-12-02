@@ -1,18 +1,18 @@
 import requests
 from pymongo import MongoClient
-
+import time
 mongo = MongoClient("mongodb://localhost:27017")
 db = mongo["ilanlar_db"]
 
 jobs = db["jobs"]
 
-OLLAMA_URL = "http://192.168.1.160:11434/api/generate"
-OLLAMA_MODEL = "gpt-oss:120b:cloud"
+OLLAMA_URL = "https://omniroute.envai.tr/v1/responses"
+OLLAMA_MODEL = "groq/qwen/qwen3.8-27b"
 
 
 def find_location(extract_result):
     first_posting = extract_result["job_postings"][0]
-
+    time.sleep(5)
     prompt = f"""
 You are extracting the location of a job announcement.
 
@@ -53,18 +53,16 @@ NONE
         OLLAMA_URL,
         json={
             "model": OLLAMA_MODEL,
-            "prompt": prompt,
+            "input": prompt,
             "stream": False,
-            "options": {
-                "temperature": 0
-            },
         },
         timeout=120,
     )
-
+#    print(response.status_code)
+#    print(response.text)
     response.raise_for_status()
 
-    location = response.json()["response"].strip()
+    location = response.json()["output_text"].strip()
 
     if location.upper() == "NONE":
         return None

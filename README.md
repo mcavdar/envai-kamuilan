@@ -22,4 +22,6 @@ Run the test suite with `npm test`.
 - `GET /api/jobs` — search and list jobs
 - `GET /api/jobs/:jobId` — retrieve a job
 
+The OpenAPI 3.0 specification is available at [`/openapi.json`](./openapi.json) and is served at `GET /openapi.json`.
+
 The public frontend is served by the Express application. The repository also includes a Dockerfile and a development Compose configuration.

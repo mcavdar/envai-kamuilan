@@ -75,7 +75,7 @@ fi
 # Backup existing jobs collection
 ###############################################################################
 sudo docker exec -i "$MONGO_CONTAINER" mongosh --eval \
-'db.getSiblingDB("'"$MONGO_DB"'").jobs.renameCollection("jobs_backup012")'
+'db.getSiblingDB("'"$MONGO_DB"'").jobs.renameCollection("jobs_backup024")'
 
 ###############################################################################
 # Download only new PDFs
@@ -103,7 +103,7 @@ row_count=$(
 sudo docker exec -i "'"$MONGO_CONTAINER"'" \
 mongosh "'"$MONGO_DB"'" \
 --quiet \
---eval "db.jobs_backup012.countDocuments({file_name:\"$escaped_file_name\"})"
+--eval "db.jobs_backup024.countDocuments({file_name:\"$escaped_file_name\"})"
 )
 
 if [[ "$row_count" -gt 0 ]]; then
@@ -114,7 +114,7 @@ if [[ "$row_count" -gt 0 ]]; then
     mongosh "'"$MONGO_DB"'" \
     --quiet \
     --eval "
-        db.jobs_backup012.find({
+        db.jobs_backup024.find({
             file_name: \"$escaped_file_name\"
         }).forEach(function(doc){
             db.jobs.insertOne(doc);
