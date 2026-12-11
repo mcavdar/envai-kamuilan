@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import compression from 'compression';
 import dotenv from 'dotenv';
 import path from 'path';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'url';
 import axios from 'axios';
 import { SocksProxyAgent } from 'socks-proxy-agent';
@@ -33,8 +34,8 @@ app.set('trust proxy', 1);
 app.use(express.json());
 app.use(compression());
 
-// Statik frontend
-app.use(express.static(path.join(__dirname, 'public')));
+// Statik frontend — index.html is rendered by GET / so crawlers see job links
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 // --- Job Schema & Model ---
 const jobSchema = new mongoose.Schema({}, {
@@ -45,6 +46,8 @@ const Job = mongoose.model('Job', jobSchema);
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_FILTER_LENGTH = 200;
 const MAX_PAGE_NUMBER = 1_000_000;
+const HOME_PAGE_SIZE = 12;
+const homepageTemplatePath = path.join(__dirname, 'public', 'index.html');
 const pdfProxyUrl = process.env.PDF_PROXY_URL || 'socks5h://127.0.0.1:1080';
 const pdfProxyAgent = new SocksProxyAgent(pdfProxyUrl, {
   rejectUnauthorized: false
@@ -128,7 +131,8 @@ const jobProjection = {
   employmentType: "$extract_result.job_postings.employmentType",
   salary_information: "$extract_result.job_postings.salary_information",
   baseSalary: "$extract_result.job_postings.baseSalary",
-  mezuniyet: "$extract_result.job_postings.mezuniyet"
+  mezuniyet: "$extract_result.job_postings.mezuniyet",
+  created_at: "$created_at"
 };
 
 function parsePublicJobId(value) {
@@ -144,6 +148,14 @@ function parsePublicJobId(value) {
     sourceId: new mongoose.Types.ObjectId(match[1]),
     postingIndex
   };
+}
+
+export function datePostedFromJobId(jobId) {
+  const parsed = parsePublicJobId(jobId);
+  if (!parsed) return null;
+
+  const timestamp = parsed.sourceId.getTimestamp();
+  return Number.isNaN(timestamp.getTime()) ? null : timestamp.toISOString().slice(0, 10);
 }
 
 function publicJobLookupPipeline(publicJobId) {
@@ -189,6 +201,16 @@ function contentItems(value) {
   }
 
   return [];
+}
+
+export function jobHasStructuredDetails(job = {}) {
+  return [
+    job.job_description,
+    job.qualifications,
+    job.specific_requirements,
+    job.general_requirements,
+    job.special_requirements
+  ].some(value => contentItems(value).length > 0);
 }
 
 function renderJobDescription(job) {
@@ -246,6 +268,10 @@ function renderJobDescription(job) {
 }
 
 export function normalizeSchemaDate(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+
   if (typeof value !== 'string') return null;
 
   const trimmed = value.trim();
@@ -269,6 +295,17 @@ export function normalizeSchemaDate(value) {
   }
 
   return null;
+}
+
+export function resolveDatePosted(job = {}) {
+  return normalizeSchemaDate(job.datePosted)
+    || normalizeSchemaDate(job.application_start_date)
+    || normalizeSchemaDate(job.created_at)
+    || datePostedFromJobId(job.job_id);
+}
+
+export function isIndexableJobPosting(job) {
+  return jobHasStructuredDetails(job) && Boolean(resolveDatePosted(job));
 }
 
 export function normalizeEmploymentType(value) {
@@ -412,13 +449,7 @@ export function renderJobDetailPage(job, pageUrl) {
   const title = job.job_title || 'İlan detayı';
   const organization = job.organization_name || 'Kamu İlanları';
   const description = renderJobDescription(job);
-  const hasJobDetails = [
-    job.job_description,
-    job.qualifications,
-    job.specific_requirements,
-    job.general_requirements,
-    job.special_requirements
-  ].some(value => contentItems(value).length > 0);
+  const hasJobDetails = jobHasStructuredDetails(job);
   const hasExtractedContent = description.length > 0;
   const imageUrl = new URL('/kamuilan.webp', pageUrl).toString();
   const safeApplicationUrl = typeof job.application_url === 'string' && /^https?:\/\//i.test(job.application_url)
@@ -434,12 +465,13 @@ export function renderJobDetailPage(job, pageUrl) {
   const normalizedLocation = normalizeJobLocation(
     typeof job.jobLocation === 'string' ? job.jobLocation : job.location
   );
-  const normalizedDatePosted = normalizeSchemaDate(job.datePosted || job.application_start_date);
+  const normalizedDatePosted = resolveDatePosted(job);
   const normalizedValidThrough = normalizeSchemaDate(job.application_end_date || job.validThrough);
   const normalizedEmploymentType = normalizeEmploymentType(job.employment_type || job.employmentType);
   const normalizedBaseSalary = normalizeBaseSalary(job.salary_information || job.baseSalary);
+  const includeJobPosting = hasJobDetails && Boolean(normalizedDatePosted);
 
-  const structuredData = hasJobDetails ? JSON.stringify({
+  const structuredData = includeJobPosting ? JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title,
@@ -448,8 +480,15 @@ export function renderJobDetailPage(job, pageUrl) {
       '@type': 'Organization',
       name: organization
     },
+    ...(job.job_id ? {
+      identifier: {
+        '@type': 'PropertyValue',
+        name: organization,
+        value: job.job_id
+      }
+    } : {}),
     url: pageUrl,
-    datePosted: normalizedDatePosted || undefined,
+    datePosted: normalizedDatePosted,
     validThrough: normalizedValidThrough || undefined,
     employmentType: normalizedEmploymentType,
     jobLocation: {
@@ -490,7 +529,7 @@ export function renderJobDetailPage(job, pageUrl) {
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(`${title} - ${organization}`)}">
   <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
-  ${hasJobDetails ? `<script type="application/ld+json">${structuredData}</script>` : ''}
+  ${includeJobPosting ? `<script type="application/ld+json">${structuredData}</script>` : ''}
   <style>
     :root { color-scheme: light; --ink: #17202a; --muted: #53606b; --blue: #145da0; --line: #d9e0e6; --wash: #f4f6f8; }
     * { box-sizing: border-box; }
@@ -579,41 +618,243 @@ function getPublicUrl(req, pathname) {
   return new URL(pathname, `${baseUrl}/`).toString();
 }
 
+function unwindJobPostingsStage() {
+  return {
+    $unwind: {
+      path: '$extract_result.job_postings',
+      includeArrayIndex: '__postingIndex'
+    }
+  };
+}
+
+function jobSearchMatch({ unvanFilter, mezuniyetFilter, keywordFilter }) {
+  const match = {};
+
+  if (unvanFilter) {
+    match['extract_result.job_postings.job_title'] = createSearchRegex(unvanFilter);
+  }
+
+  if (mezuniyetFilter) {
+    match.$or = match.$or || [];
+    match.$or.push(
+      { 'extract_result.job_postings.mezuniyet': createSearchRegex(mezuniyetFilter) },
+      { 'extract_result.job_postings.qualifications': createSearchRegex(mezuniyetFilter) }
+    );
+  }
+
+  if (keywordFilter) {
+    const regex = createSearchRegex(keywordFilter);
+    const keywordConditions = [
+      { 'extract_result.announcement_title': regex },
+      { 'extract_result.organization_name': regex },
+      { 'extract_result.job_postings.job_title': regex },
+      { 'extract_result.job_postings.location': regex },
+      { 'extract_result.job_postings.job_description': regex },
+      { 'extract_result.job_postings.qualifications': regex },
+      { 'extract_result.job_postings.specific_requirements': regex }
+    ];
+
+    if (match.$or) {
+      match.$and = [
+        { $or: match.$or },
+        { $or: keywordConditions }
+      ];
+      delete match.$or;
+    } else {
+      match.$or = keywordConditions;
+    }
+  }
+
+  return match;
+}
+
+async function queryJobs({
+  keywordFilter,
+  unvanFilter,
+  mezuniyetFilter,
+  pageNumber,
+  pageSize
+}) {
+  const skip = (pageNumber - 1) * pageSize;
+  const pipeline = [unwindJobPostingsStage()];
+  const match = jobSearchMatch({ unvanFilter, mezuniyetFilter, keywordFilter });
+
+  if (Object.keys(match).length) {
+    pipeline.push({ $match: match });
+  }
+
+  const countPipeline = [...pipeline, { $count: 'total' }];
+
+  pipeline.push(
+    { $sort: { created_at: -1, _id: 1, __postingIndex: 1 } },
+    { $skip: skip },
+    { $limit: pageSize },
+    { $project: jobProjection }
+  );
+
+  const [jobs, count] = await Promise.all([
+    Job.aggregate(pipeline),
+    Job.aggregate(countPipeline)
+  ]);
+
+  const total = count[0]?.total || 0;
+
+  return {
+    jobs,
+    total,
+    page: pageNumber,
+    limit: pageSize,
+    totalPages: Math.ceil(total / pageSize)
+  };
+}
+
+export function lastmodFromJob(job) {
+  return normalizeSchemaDate(job.created_at)
+    || datePostedFromJobId(job.job_id)
+    || resolveDatePosted(job);
+}
+
+export function buildSitemapXml({ homeUrl, jobs }) {
+  const homepageLastmod = jobs
+    .map(lastmodFromJob)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+
+  const urlEntries = [
+    `  <url><loc>${escapeHtml(homeUrl)}</loc>${homepageLastmod ? `<lastmod>${homepageLastmod}</lastmod>` : ''}<changefreq>hourly</changefreq></url>`
+  ];
+
+  for (const job of jobs) {
+    if (!isIndexableJobPosting(job) || !job.job_id) continue;
+
+    const lastmod = lastmodFromJob(job);
+    urlEntries.push(
+      `  <url><loc>${escapeHtml(job.loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<changefreq>daily</changefreq></url>`
+    );
+  }
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    urlEntries.join('\n'),
+    '</urlset>'
+  ].join('\n');
+}
+
+export function renderJobListCard(job) {
+  const jobTitle = escapeHtml(job.job_title || 'Unvan belirtilmemiş');
+  const titleMarkup = job.job_id
+    ? `<a class="card-title card-title-link" href="/ilan/${encodeURIComponent(job.job_id)}">${jobTitle}</a>`
+    : `<div class="card-title">${jobTitle}</div>`;
+
+  return `<article class="card">
+          ${titleMarkup}
+          <div class="card-subtitle">${escapeHtml(job.organization_name || '')}</div>
+          ${job.announcement_title ? `<div class="card-subtitle">${escapeHtml(job.announcement_title)}</div>` : ''}
+          ${job.application_end_date ? `<div class="card-meta"><span class="meta-item"><span class="meta-label">Son tarih</span> ${escapeHtml(job.application_end_date)}</span></div>` : ''}
+        </article>`;
+}
+
+function homePageQueryString({ unvan, keyword, page }) {
+  const params = new URLSearchParams();
+  if (unvan) params.set('unvan', unvan);
+  if (keyword) params.set('keyword', keyword);
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+  return query ? `/?${query}` : '/';
+}
+
+export function renderHomePageHtml(template, {
+  jobs = [],
+  total = 0,
+  page = 1,
+  totalPages = 1,
+  unvan = '',
+  keyword = ''
+} = {}) {
+  const cards = jobs.map(renderJobListCard).join('');
+  const countText = jobs.length
+    ? `${total} ilan bulundu`
+    : 'İlanlar yükleniyor…';
+  const prevHref = homePageQueryString({ unvan, keyword, page: Math.max(1, page - 1) });
+  const nextHref = homePageQueryString({
+    unvan,
+    keyword,
+    page: Math.min(Math.max(1, totalPages), page + 1)
+  });
+  const noscriptLinks = jobs
+    .filter(job => job.job_id)
+    .map(job => `<li><a href="/ilan/${encodeURIComponent(job.job_id)}">${escapeHtml(job.job_title || 'İlan')}</a></li>`)
+    .join('');
+
+  return template
+    .replace(
+      '<div class="list" id="liste"></div>',
+      `<div class="list" id="liste">${cards}</div>${noscriptLinks ? `<noscript><ul class="ssr-job-links">${noscriptLinks}</ul></noscript>` : ''}`
+    )
+    .replace('İlanlar yükleniyor…', escapeHtml(countText))
+    .replace('id="prevPage" href="./?page=1"', `id="prevPage" href="${escapeHtml(prevHref)}"`)
+    .replace('id="nextPage" href="./?page=2"', `id="nextPage" href="${escapeHtml(nextHref)}"`)
+    .replace(
+      '<input id="unvan" type="text" placeholder="Örn. profesör, araştırma görevlisi" />',
+      `<input id="unvan" type="text" value="${escapeHtml(unvan)}" placeholder="Örn. profesör, araştırma görevlisi" />`
+    )
+    .replace(
+      '<input id="keyword" type="text" placeholder="Örn. yapay zeka, hukuk, Ankara" />',
+      `<input id="keyword" type="text" value="${escapeHtml(keyword)}" placeholder="Örn. yapay zeka, hukuk, Ankara" />`
+    );
+}
+
+app.get(['/', '/index.html'], async (req, res) => {
+  let template;
+  try {
+    template = await readFile(homepageTemplatePath, 'utf8');
+  } catch (err) {
+    console.error(err);
+    return res.status(500).send('Unable to load the homepage');
+  }
+
+  const unvan = typeof req.query.unvan === 'string' ? req.query.unvan.trim() : '';
+  const keyword = typeof req.query.keyword === 'string' ? req.query.keyword.trim() : '';
+  const pageNumber = parsePositiveInteger(req.query.page, 1, MAX_PAGE_NUMBER) || 1;
+
+  let listing = { jobs: [], total: 0, page: pageNumber, totalPages: 1 };
+
+  if (mongoose.connection.readyState === 1) {
+    try {
+      listing = await queryJobs({
+        unvanFilter: unvan || undefined,
+        keywordFilter: keyword || undefined,
+        pageNumber,
+        pageSize: HOME_PAGE_SIZE
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  res.type('html').send(renderHomePageHtml(template, {
+    ...listing,
+    unvan,
+    keyword
+  }));
+});
+
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const jobs = await Job.aggregate([
-      {
-        $unwind: {
-          path: "$extract_result.job_postings",
-          includeArrayIndex: "__postingIndex"
-        }
-      },
-      {
-        $project: {
-          _id: 0,
-          job_id: {
-            $concat: [
-              { $toString: "$_id" },
-              "-",
-              { $toString: "$__postingIndex" }
-            ]
-          }
-        }
-      }
+      unwindJobPostingsStage(),
+      { $project: jobProjection }
     ]);
 
-    const urls = [getPublicUrl(req, '/')]
-      .concat(jobs.map(job => getPublicUrl(req, `/ilan/${job.job_id}`)));
-    const urlEntries = urls
-      .map(url => `  <url><loc>${escapeHtml(url)}</loc></url>`)
-      .join('\n');
-
-    const sitemap = [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-      urlEntries,
-      '</urlset>'
-    ].join('\n');
+    const sitemap = buildSitemapXml({
+      homeUrl: getPublicUrl(req, '/'),
+      jobs: jobs.map(job => ({
+        ...job,
+        loc: getPublicUrl(req, `/ilan/${job.job_id}`)
+      }))
+    });
 
     res.type('application/xml').send(sitemap);
   } catch (err) {
@@ -686,85 +927,13 @@ app.get('/api/jobs', async (req, res) => {
       return res.status(400).json({ error: 'Invalid query parameters' });
     }
 
-    const keywordFilter = normalizedFilters.keyword;
-    const unvanFilter = normalizedFilters.unvan;
-    const mezuniyetFilter = normalizedFilters.mezuniyet;
-    const skip = (pageNumber - 1) * pageSize;
-
-    const pipeline = [];
-
-    // Deconstruct job postings array
-    pipeline.push({
-      $unwind: {
-        path: "$extract_result.job_postings",
-        includeArrayIndex: "__postingIndex"
-      }
-    });
-
-    const match = {};
-
-    if (unvanFilter) {
-      match["extract_result.job_postings.job_title"] = createSearchRegex(unvanFilter);
-    }
-
-    if (mezuniyetFilter) {
-      match.$or = match.$or || [];
-      match.$or.push(
-        { "extract_result.job_postings.mezuniyet": createSearchRegex(mezuniyetFilter) },
-        { "extract_result.job_postings.qualifications": createSearchRegex(mezuniyetFilter) }
-      );
-    }
-
-    if (keywordFilter) {
-      const regex = createSearchRegex(keywordFilter);
-
-      const keywordConditions = [
-        { "extract_result.announcement_title": regex },
-        { "extract_result.organization_name": regex },
-        { "extract_result.job_postings.job_title": regex },
-        { "extract_result.job_postings.location": regex },
-        { "extract_result.job_postings.job_description": regex },
-        { "extract_result.job_postings.qualifications": regex },
-        { "extract_result.job_postings.specific_requirements": regex }
-      ];
-
-      if (match.$or) {
-        match.$and = [
-          { $or: match.$or },
-          { $or: keywordConditions }
-        ];
-        delete match.$or;
-      } else {
-        match.$or = keywordConditions;
-      }
-    }
-
-    if (Object.keys(match).length)
-      pipeline.push({ $match: match });
-
-    const countPipeline = [...pipeline, { $count: "total" }];
-
-    pipeline.push(
-      { $sort: { created_at: -1, _id: 1, __postingIndex: 1 } },
-      { $skip: skip },
-      { $limit: pageSize },
-      { $project: jobProjection }
-    );
-
-    const [jobs, count] = await Promise.all([
-      Job.aggregate(pipeline),
-      Job.aggregate(countPipeline)
-    ]);
-
-    const total = count[0]?.total || 0;
-
-    res.json({
-      jobs,
-      total,
-      page: pageNumber,
-      limit: pageSize,
-      totalPages: Math.ceil(total / pageSize)
-    });
+    res.json(await queryJobs({
+      keywordFilter: normalizedFilters.keyword,
+      unvanFilter: normalizedFilters.unvan,
+      mezuniyetFilter: normalizedFilters.mezuniyet,
+      pageNumber,
+      pageSize
+    }));
 
   } catch (err) {
     console.error(err);

@@ -25,3 +25,34 @@ Run the test suite with `npm test`.
 The OpenAPI 3.0 specification is available at [`/openapi.json`](./openapi.json) and is served at `GET /openapi.json`.
 
 The public frontend is served by the Express application. The repository also includes a Dockerfile and a development Compose configuration.
+
+## SEO
+
+- `GET /` renders the homepage on the server with real `/ilan/<job_id>` links, so crawlers see job listings without JavaScript.
+- `GET /sitemap.xml` lists the homepage and every indexable job posting with `lastmod`/`changefreq`.
+- `GET /ilan/:jobId` emits `JobPosting` JSON-LD including `datePosted` (falling back to `created_at` or the document ObjectId time) and an `identifier` per posting.
+
+## Google Indexing API
+
+Job documents are inserted into MongoDB by the ingestion scripts, outside the web server. After an ingestion or update pass, notify Google about new or changed job pages:
+
+```sh
+node scripts/notify-google-indexing.mjs --since 24h --dry-run   # preview
+node scripts/notify-google-indexing.mjs --since 24h             # publish URL_UPDATED
+node scripts/notify-google-indexing.mjs --job <mongoId|jobId>   # single job
+node scripts/notify-google-indexing.mjs --job <id> --type URL_DELETED
+```
+
+Set `GOOGLE_INDEXING_CREDENTIALS` (or `GOOGLE_APPLICATION_CREDENTIALS`) to credentials as inline JSON or a file path. Two credential types are supported:
+
+- **Service account** — the JSON key file. The service account's `client_email` must be added as an owner of the site in Search Console. Note: since ~April 2026 Google has a known bug where *newly created* service accounts can't be added ("email not found"); older service accounts still work.
+- **Authorized user** — a Google account that owns the site in Search Console. Easiest via gcloud:
+
+  ```sh
+  gcloud auth application-default login \
+    --scopes=https://www.googleapis.com/auth/indexing,https://www.googleapis.com/auth/cloud-platform
+  ```
+
+  then point `GOOGLE_INDEXING_CREDENTIALS` at `~/.config/gcloud/application_default_credentials.json` (or copy it somewhere safe — it contains a refresh token).
+
+Note the Indexing API quota is limited (~200 publish requests/day by default), so prefer narrow `--since` windows.
