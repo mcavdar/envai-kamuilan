@@ -180,6 +180,10 @@ function contentItems(value) {
     return [text];
   }
 
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return [String(value)];
+  }
+
   if (Array.isArray(value)) {
     return value.flatMap(contentItems);
   }
@@ -189,6 +193,7 @@ function contentItems(value) {
 
 function renderJobDescription(job) {
   const sections = [];
+  const rawLocation = typeof job.jobLocation === 'string' ? job.jobLocation : job.location;
   const addSection = (heading, value) => {
     const items = contentItems(value);
     if (!items.length) return;
@@ -201,7 +206,10 @@ function renderJobDescription(job) {
 
   addSection('Görev ve sorumluluklar', job.job_description);
   addSection('Birim', job.department);
-  addSection('Çalışma yeri', job.jobLocation || job.location);
+  addSection('Çalışma yeri', rawLocation);
+  addSection('Kadro sayısı', job.number_of_positions);
+  addSection('Çalışma türü', job.employment_type || job.employmentType);
+  addSection('Ücret bilgisi', job.salary_information);
   addSection('Mezuniyet ve nitelikler', job.qualifications);
   addSection('Pozisyona özel şartlar', job.specific_requirements);
   addSection('Genel başvuru şartları', job.general_requirements);
@@ -404,7 +412,14 @@ export function renderJobDetailPage(job, pageUrl) {
   const title = job.job_title || 'İlan detayı';
   const organization = job.organization_name || 'Kamu İlanları';
   const description = renderJobDescription(job);
-  const hasJobDetails = description.length > 0;
+  const hasJobDetails = [
+    job.job_description,
+    job.qualifications,
+    job.specific_requirements,
+    job.general_requirements,
+    job.special_requirements
+  ].some(value => contentItems(value).length > 0);
+  const hasExtractedContent = description.length > 0;
   const imageUrl = new URL('/kamuilan.webp', pageUrl).toString();
   const safeApplicationUrl = typeof job.application_url === 'string' && /^https?:\/\//i.test(job.application_url)
     ? job.application_url
@@ -416,7 +431,9 @@ export function renderJobDetailPage(job, pageUrl) {
     ? `/pdf-viewer?targetUrl=${encodeURIComponent(fileTarget)}`
     : '';
   const shareHtml = '<p><button class="button secondary" id="shareJob" type="button">Paylaş</button> <span id="shareStatus" role="status" aria-live="polite"></span></p>';
-  const normalizedLocation = normalizeJobLocation(job.jobLocation || job.location);
+  const normalizedLocation = normalizeJobLocation(
+    typeof job.jobLocation === 'string' ? job.jobLocation : job.location
+  );
   const normalizedDatePosted = normalizeSchemaDate(job.datePosted || job.application_start_date);
   const normalizedValidThrough = normalizeSchemaDate(job.application_end_date || job.validThrough);
   const normalizedEmploymentType = normalizeEmploymentType(job.employment_type || job.employmentType);
@@ -500,7 +517,7 @@ export function renderJobDetailPage(job, pageUrl) {
       ${job.announcement_title ? `<p class="meta">${escapeHtml(job.announcement_title)}</p>` : ''}
       ${job.number_of_positions ? `<p class="meta"><strong>Kadro:</strong> ${escapeHtml(job.number_of_positions)}</p>` : ''}
       ${job.application_end_date ? `<p class="meta"><strong>Son tarih:</strong> ${escapeHtml(job.application_end_date)}</p>` : ''}
-      ${hasJobDetails
+      ${hasExtractedContent
     ? `<section class="description" aria-label="İlan detayları">${description}</section>`
     : '<p class="description">Bu ilan için ayrıntılı bilgi henüz çıkarılmadı. İlan belgesini inceleyerek görev, nitelik ve başvuru koşullarını öğrenebilirsiniz.</p>'}
       ${job.application_start_date ? `<p class="meta"><strong>Başvuru başlangıcı:</strong> ${escapeHtml(job.application_start_date)}</p>` : ''}
