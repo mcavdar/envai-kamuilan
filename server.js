@@ -104,10 +104,20 @@ const jobProjection = {
   datePosted: "$extract_result.datePosted",
   application_start_date: "$extract_result.application_start_date",
   application_end_date: "$extract_result.application_end_date",
+  application_period: "$extract_result.application_period",
+  application_deadline: "$extract_result.application_deadline",
+  application_details: "$extract_result.application_details",
+  application_process: "$extract_result.application_process",
+  required_documents: "$extract_result.required_documents",
+  general_requirements: "$extract_result.general_requirements",
+  special_requirements: "$extract_result.special_requirements",
+  evaluation_process: "$extract_result.evaluation_process",
+  exam_details: "$extract_result.exam_details",
   application_url: "$extract_result.application_url",
   application_method: "$extract_result.application_method",
   file_url: "$file_url",
   job_title: "$extract_result.job_postings.job_title",
+  department: "$extract_result.job_postings.department",
   job_description: "$extract_result.job_postings.job_description",
   qualifications: "$extract_result.job_postings.qualifications",
   specific_requirements: "$extract_result.job_postings.specific_requirements",
@@ -160,6 +170,71 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
+}
+
+function contentItems(value) {
+  if (typeof value === 'string') {
+    const text = value.trim();
+    const placeholder = text.toLocaleLowerCase('tr-TR').replace(/\s+/gu, ' ').replace(/[.!?]+$/u, '');
+    if (!text || placeholder === 'ilan detayları' || placeholder === 'job details') return [];
+    return [text];
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap(contentItems);
+  }
+
+  return [];
+}
+
+function renderJobDescription(job) {
+  const sections = [];
+  const addSection = (heading, value) => {
+    const items = contentItems(value);
+    if (!items.length) return;
+
+    const content = items.length > 1
+      ? `<ul>${items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+      : `<p>${escapeHtml(items[0])}</p>`;
+    sections.push(`<h2>${escapeHtml(heading)}</h2>${content}`);
+  };
+
+  addSection('Görev ve sorumluluklar', job.job_description);
+  addSection('Birim', job.department);
+  addSection('Çalışma yeri', job.jobLocation || job.location);
+  addSection('Mezuniyet ve nitelikler', job.qualifications);
+  addSection('Pozisyona özel şartlar', job.specific_requirements);
+  addSection('Genel başvuru şartları', job.general_requirements);
+  addSection('İlana özel şartlar', job.special_requirements);
+  addSection('Başvuru yöntemi', job.application_method);
+  addSection('Başvuru dönemi', job.application_period);
+  addSection('Başvuru tarihleri', [
+    job.application_start_date ? `Başlangıç: ${job.application_start_date}` : '',
+    job.application_end_date ? `Son başvuru tarihi: ${job.application_end_date}` : '',
+    job.application_deadline ? `Son başvuru saati: ${job.application_deadline}` : ''
+  ].filter(Boolean));
+  addSection('Başvuru detayları', job.application_details);
+  addSection('Başvuru adımları', job.application_process);
+  addSection('Gerekli belgeler', job.required_documents);
+  addSection('Değerlendirme süreci', job.evaluation_process);
+
+  if (job.exam_details && typeof job.exam_details === 'object' && !Array.isArray(job.exam_details)) {
+    const examDetails = [
+      ['Sınav türü', job.exam_details.exam_type],
+      ['Sınav tarihi', job.exam_details.exam_date],
+      ['Sınav saati', job.exam_details.exam_time],
+      ['Sınav yeri', job.exam_details.exam_location],
+      ['Sınav konuları', job.exam_details.exam_content],
+      ['Sınav notları', job.exam_details.exam_notes]
+    ];
+    const details = examDetails.flatMap(([label, value]) => {
+      const items = contentItems(value);
+      return items.map(item => `${label}: ${item}`);
+    });
+    addSection('Sınav bilgileri', details);
+  }
+
+  return sections.join('');
 }
 
 export function normalizeSchemaDate(value) {
@@ -328,10 +403,9 @@ function renderNotFoundPage() {
 export function renderJobDetailPage(job, pageUrl) {
   const title = job.job_title || 'İlan detayı';
   const organization = job.organization_name || 'Kamu İlanları';
-  const description = job.job_description || 'İlan detayları.';
+  const description = renderJobDescription(job);
+  const hasJobDetails = description.length > 0;
   const imageUrl = new URL('/kamuilan.webp', pageUrl).toString();
-  const qualifications = Array.isArray(job.qualifications) ? job.qualifications : [];
-  const requirements = Array.isArray(job.specific_requirements) ? job.specific_requirements : [];
   const safeApplicationUrl = typeof job.application_url === 'string' && /^https?:\/\//i.test(job.application_url)
     ? job.application_url
     : null;
@@ -348,7 +422,7 @@ export function renderJobDetailPage(job, pageUrl) {
   const normalizedEmploymentType = normalizeEmploymentType(job.employment_type || job.employmentType);
   const normalizedBaseSalary = normalizeBaseSalary(job.salary_information || job.baseSalary);
 
-  const structuredData = JSON.stringify({
+  const structuredData = hasJobDetails ? JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title,
@@ -371,14 +445,7 @@ export function renderJobDetailPage(job, pageUrl) {
       }
     },
     baseSalary: normalizedBaseSalary || undefined
-  }).replaceAll('<', '\\u003c');
-
-  const qualificationsHtml = qualifications.length
-    ? `<h2>Mezuniyet ve nitelikler</h2><ul>${qualifications.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
-    : '';
-  const requirementsHtml = requirements.length
-    ? `<h2>Özel şartlar</h2><ul>${requirements.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
-    : '';
+  }).replaceAll('<', '\\u003c') : '';
   const applicationHtml = safeApplicationUrl
     ? `<p><a class="button" href="${escapeHtml(safeApplicationUrl)}" target="_blank" rel="noopener">Başvuru sayfasını aç</a></p>`
     : '';
@@ -393,6 +460,7 @@ export function renderJobDetailPage(job, pageUrl) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)} | ${escapeHtml(organization)}</title>
+  ${hasJobDetails ? '' : '<meta name="robots" content="noindex">'}
   <meta name="description" content="${escapeHtml(`${title} - ${organization}`)}">
   <link rel="canonical" href="${escapeHtml(pageUrl)}">
   <meta property="og:title" content="${escapeHtml(title)}">
@@ -405,7 +473,7 @@ export function renderJobDetailPage(job, pageUrl) {
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(`${title} - ${organization}`)}">
   <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
-  <script type="application/ld+json">${structuredData}</script>
+  ${hasJobDetails ? `<script type="application/ld+json">${structuredData}</script>` : ''}
   <style>
     :root { color-scheme: light; --ink: #17202a; --muted: #53606b; --blue: #145da0; --line: #d9e0e6; --wash: #f4f6f8; }
     * { box-sizing: border-box; }
@@ -432,12 +500,12 @@ export function renderJobDetailPage(job, pageUrl) {
       ${job.announcement_title ? `<p class="meta">${escapeHtml(job.announcement_title)}</p>` : ''}
       ${job.number_of_positions ? `<p class="meta"><strong>Kadro:</strong> ${escapeHtml(job.number_of_positions)}</p>` : ''}
       ${job.application_end_date ? `<p class="meta"><strong>Son tarih:</strong> ${escapeHtml(job.application_end_date)}</p>` : ''}
-      <h2>Açıklama</h2>
-      <p class="description">${escapeHtml(description)}</p>
-      ${qualificationsHtml}
-      ${requirementsHtml}
+      ${hasJobDetails
+    ? `<section class="description" aria-label="İlan detayları">${description}</section>`
+    : '<p class="description">Bu ilan için ayrıntılı bilgi henüz çıkarılmadı. İlan belgesini inceleyerek görev, nitelik ve başvuru koşullarını öğrenebilirsiniz.</p>'}
+      ${job.application_start_date ? `<p class="meta"><strong>Başvuru başlangıcı:</strong> ${escapeHtml(job.application_start_date)}</p>` : ''}
+      ${job.application_deadline ? `<p class="meta"><strong>Başvuru son tarihi:</strong> ${escapeHtml(job.application_deadline)}</p>` : ''}
       ${shareHtml}
-      ${job.application_method ? `<h2>Başvuru</h2><p>${escapeHtml(job.application_method)}</p>` : ''}
       ${applicationHtml}
       ${documentHtml}
     </article>

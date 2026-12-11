@@ -59,14 +59,17 @@ test('createSearchRegex matches Turkish characters, case variants, and normalize
   assert.equal(search('cagri ogrenci'), false);
 });
 
-test('job detail page emits one JobPosting JSON-LD item with a cleaned location', () => {
+test('job detail page shows its specific details and matches them in JobPosting JSON-LD', () => {
   const html = renderJobDetailPage({
     job_title: 'Profesör',
     organization_name: 'Marmara Üniversitesi Rektörlüğü',
     job_description: 'İlan detayları.',
+    qualifications: ['İlgili alanda doktora yapmış olmak'],
+    specific_requirements: ['Yabancı dil puanı en az 85 olmalıdır'],
+    application_method: 'Başvurular çevrimiçi yapılacaktır.',
+    application_end_date: '2026-10-13',
     location: 'Istanbul, NONE',
     datePosted: '2026-09-29',
-    application_end_date: '2026-10-13',
   }, 'https://kamuilan.envai.tr/ilan/example');
 
   const scripts = [...html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
@@ -78,8 +81,26 @@ test('job detail page emits one JobPosting JSON-LD item with a cleaned location'
   assert.doesNotMatch(html, /type="`application\/ld\+json`"/);
 
   const structuredData = JSON.parse(scripts[0][1]);
+  assert.match(structuredData.description, /İlgili alanda doktora yapmış olmak/);
+  assert.match(structuredData.description, /Yabancı dil puanı en az 85 olmalıdır/);
+  assert.match(structuredData.description, /2026-10-13/);
+  assert.doesNotMatch(structuredData.description, /İlan detayları/);
+  assert.ok(html.includes(`<section class="description" aria-label="İlan detayları">${structuredData.description}</section>`));
   assert.equal(structuredData.jobLocation.name, 'Istanbul');
   assert.equal(structuredData.jobLocation.address.addressLocality, 'Istanbul');
+});
+
+test('job detail page omits JobPosting markup when only the generic placeholder is available', () => {
+  const html = renderJobDetailPage({
+    job_title: 'Uzman',
+    organization_name: 'Kamu Kurumu',
+    job_description: 'İlan detayları.',
+  }, 'https://kamuilan.envai.tr/ilan/example');
+
+  assert.doesNotMatch(html, /application\/ld\+json/);
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /ayrıntılı bilgi henüz çıkarılmadı/);
+  assert.doesNotMatch(html, /İlan detayları\.<\/p>/);
 });
 
 test('static and not-found pages include one Google tag each', async () => {
