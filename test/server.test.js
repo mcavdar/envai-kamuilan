@@ -103,7 +103,7 @@ test('job detail page omits JobPosting markup when only the generic placeholder 
   assert.doesNotMatch(html, /İlan detayları\.<\/p>/);
 });
 
-test('static and not-found pages include one Google tag each', async () => {
+test('static, gone, and not-found pages include one Google tag each', async () => {
   const server = app.listen(0);
   await new Promise(resolve => server.once('listening', resolve));
 
@@ -111,12 +111,16 @@ test('static and not-found pages include one Google tag each', async () => {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
     const homeResponse = await fetch(baseUrl);
     const notFoundResponse = await fetch(`${baseUrl}/not-a-real-page`);
+    const goneResponse = await fetch(`${baseUrl}/ilan/not-a-real-job`);
     const homeHtml = await homeResponse.text();
     const notFoundHtml = await notFoundResponse.text();
+    const goneHtml = await goneResponse.text();
 
     assert.equal(homeResponse.status, 200);
     assert.equal(notFoundResponse.status, 404);
-    for (const html of [homeHtml, notFoundHtml]) {
+    assert.equal(goneResponse.status, 410);
+    assert.match(goneHtml, /410 · İlan artık mevcut değil/);
+    for (const html of [homeHtml, notFoundHtml, goneHtml]) {
       assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
       assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
     }

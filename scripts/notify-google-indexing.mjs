@@ -8,6 +8,10 @@
 //   node scripts/notify-google-indexing.mjs --since 7d
 //   node scripts/notify-google-indexing.mjs --job <mongoId|publicJobId>
 //   node scripts/notify-google-indexing.mjs --job <id> --type URL_DELETED
+//   node scripts/notify-google-indexing.mjs --collection jobs_backup027 \
+//       --only-missing --type URL_DELETED --since all
+//   node scripts/notify-google-indexing.mjs --collection jobs_backup027 \
+//       --only-missing --type URL_DELETED --since all --max-urls 200 --skip 200
 //   node scripts/notify-google-indexing.mjs --dry-run
 //
 // Required env (root .env or environment):
@@ -34,12 +38,18 @@ function usage() {
   console.log(`Usage: node scripts/notify-google-indexing.mjs [options]
 
 Options:
-  --since <value>   Notify jobs inserted after this point. Accepts ISO date or
-                    relative values like 24h, 7d (default: 24h)
+  --since <value>   Notify jobs inserted after this point. Accepts ISO date,
+                    relative values like 24h, 7d, or "all" (default: 24h)
   --job <id>        Notify a single job document (Mongo ObjectId or public
                     job id like <objectId>-<index>)
+  --collection <c>  Read documents from this collection instead of "jobs"
+                    (e.g. a jobs_backup* collection)
+  --only-missing    With --collection: only notify documents whose _id is no
+                    longer present in the "jobs" collection
   --type <type>     URL_UPDATED (default) or URL_DELETED
   --limit <n>       Maximum number of job documents to process
+  --skip <n>        Skip the first n URLs (for batching large runs across days)
+  --max-urls <n>    Publish at most n URLs (for batching large runs across days)
   --dry-run         Print the URLs without calling the Indexing API
   --help            Show this help`);
 }
@@ -50,7 +60,11 @@ function parseArgs(argv) {
     type: 'URL_UPDATED',
     dryRun: false,
     limit: Number.POSITIVE_INFINITY,
-    job: null
+    job: null,
+    collection: 'jobs',
+    onlyMissing: false,
+    skip: 0,
+    maxUrls: Number.POSITIVE_INFINITY
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -65,8 +79,12 @@ function parseArgs(argv) {
     else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--since') options.since = next();
     else if (arg === '--job') options.job = next();
+    else if (arg === '--collection') options.collection = next();
+    else if (arg === '--only-missing') options.onlyMissing = true;
     else if (arg === '--type') options.type = next().toUpperCase();
     else if (arg === '--limit') options.limit = Number(next());
+    else if (arg === '--skip') options.skip = Number(next());
+    else if (arg === '--max-urls') options.maxUrls = Number(next());
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
@@ -78,10 +96,25 @@ function parseArgs(argv) {
     throw new Error('--limit must be a positive number');
   }
 
+  if (options.onlyMissing && options.collection === 'jobs') {
+    throw new Error('--only-missing requires --collection to point at a different collection');
+  }
+
+  for (const [name, value] of [['--skip', options.skip], ['--max-urls', options.maxUrls]]) {
+    if (!Number.isFinite(value) && value !== Number.POSITIVE_INFINITY) {
+      throw new Error(`${name} must be a non-negative number`);
+    }
+    if (value < 0) throw new Error(`${name} must be a non-negative number`);
+  }
+
   return options;
 }
 
 function parseSince(value) {
+  if (value.trim().toLowerCase() === 'all') {
+    return new Date(0);
+  }
+
   const relative = /^(\d+)\s*([hd])$/i.exec(value.trim());
   if (relative) {
     const amount = Number(relative[1]);
@@ -161,27 +194,50 @@ async function main() {
 
   await mongoose.connect(mongoUri);
   const jobs = mongoose.connection.collection('jobs');
+  const source = mongoose.connection.collection(options.collection);
 
   let docs;
   if (options.job) {
-    const doc = await jobs.findOne({ _id: parseJobObjectId(options.job) });
+    const doc = await source.findOne({ _id: parseJobObjectId(options.job) });
     docs = doc ? [doc] : [];
     if (!docs.length) {
-      console.log(`No job document found for ${options.job}`);
+      console.log(`No job document found for ${options.job} in ${options.collection}`);
       return;
     }
   } else {
     const sinceDate = parseSince(options.since);
     const sinceObjectId = mongoose.Types.ObjectId.createFromTime(Math.floor(sinceDate.getTime() / 1000));
-    docs = await jobs
+    docs = await source
       .find({ _id: { $gte: sinceObjectId } })
       .sort({ _id: 1 })
       .limit(Number.isFinite(options.limit) ? options.limit : 0)
       .toArray();
-    console.log(`Found ${docs.length} job document(s) created since ${sinceDate.toISOString()}`);
+    console.log(`Found ${docs.length} job document(s) in ${options.collection} since ${sinceDate.toISOString()}`);
   }
 
-  const urls = collectUrls(docs, { baseUrl, type: options.type });
+  if (options.onlyMissing) {
+    const CHUNK_SIZE = 1000;
+    const existingIds = new Set();
+    for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
+      const chunk = docs.slice(i, i + CHUNK_SIZE).map(doc => doc._id);
+      const stillPresent = await jobs
+        .find({ _id: { $in: chunk } }, { projection: { _id: 1 } })
+        .toArray();
+      for (const doc of stillPresent) existingIds.add(doc._id.toString());
+    }
+
+    const before = docs.length;
+    docs = docs.filter(doc => !existingIds.has(doc._id.toString()));
+    console.log(`${before - docs.length} document(s) still exist in "jobs"; ${docs.length} are missing.`);
+  }
+
+  let urls = collectUrls(docs, { baseUrl, type: options.type });
+
+  if (options.skip || Number.isFinite(options.maxUrls)) {
+    const total = urls.length;
+    urls = urls.slice(options.skip, options.skip + options.maxUrls);
+    console.log(`Batch: ${urls.length} of ${total} URL(s) (skip=${options.skip}, max=${options.maxUrls}).`);
+  }
 
   if (!urls.length) {
     console.log('No notification URLs to publish.');
@@ -194,11 +250,13 @@ async function main() {
     return;
   }
 
-  const { published, failed, results } = await publishUrlNotifications(urls, { type: options.type });
-
-  for (const result of results) {
-    if (!result.ok) console.error(`FAILED ${result.url}: ${result.error}`);
-  }
+  const { published, failed } = await publishUrlNotifications(urls, {
+    type: options.type,
+    onResult: (result, index, total) => {
+      const status = result.ok ? 'OK' : `FAILED (${result.error})`;
+      console.log(`[${index}/${total}] ${result.type} ${result.url} — ${status}`);
+    }
+  });
 
   console.log(`Published ${published}/${urls.length} URL(s) as ${options.type}.`);
   if (failed.length) process.exitCode = 1;

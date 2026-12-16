@@ -43,6 +43,15 @@ node scripts/notify-google-indexing.mjs --job <mongoId|jobId>   # single job
 node scripts/notify-google-indexing.mjs --job <id> --type URL_DELETED
 ```
 
+To notify Google about jobs that disappeared from the source site, run after an ingestion pass against the backup collection — `--only-missing` keeps only documents whose `_id` is no longer in `jobs`:
+
+```sh
+node scripts/notify-google-indexing.mjs \
+  --collection jobs_backup027 --only-missing --type URL_DELETED --since all
+```
+
+Always `--dry-run` first to review the URL list.
+
 Set `GOOGLE_INDEXING_CREDENTIALS` (or `GOOGLE_APPLICATION_CREDENTIALS`) to credentials as inline JSON or a file path. Two credential types are supported:
 
 - **Service account** — the JSON key file. The service account's `client_email` must be added as an owner of the site in Search Console. Note: since ~April 2026 Google has a known bug where *newly created* service accounts can't be added ("email not found"); older service accounts still work.

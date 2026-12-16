@@ -419,7 +419,7 @@ function renderNotFoundPage() {
   </header>
   <main>
     <div class="content">
-      <p class="eyebrow">404 · Sayfa bulunamadı</p>
+      <p class="eyebrow">410 · İlan artık mevcut değil</p>
       <h1>Bu ilan artık burada değil.</h1>
       <p class="description">Bağlantı yanlış olabilir veya ilan yayından kaldırılmış olabilir. Güncel ilanlara dönerek yeni bir arama yapabilirsiniz.</p>
       <div class="actions">
@@ -963,13 +963,13 @@ app.get('/api/jobs/:jobId', async (req, res) => {
 app.get('/ilan/:jobId', async (req, res) => {
   const pipeline = publicJobLookupPipeline(req.params.jobId);
   if (!pipeline) {
-    return res.status(404).type('html').send(renderNotFoundPage());
+    return res.status(410).type('html').send(renderNotFoundPage());
   }
 
   try {
     const [job] = await Job.aggregate(pipeline);
     if (!job) {
-      return res.status(404).type('html').send(renderNotFoundPage());
+      return res.status(410).type('html').send(renderNotFoundPage());
     }
 
     const pageUrl = getPublicUrl(req, req.originalUrl);

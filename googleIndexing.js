@@ -6,6 +6,7 @@ const INDEXING_API_URL = 'https://indexing.googleapis.com/v3/urlNotifications:pu
 const INDEXING_SCOPE = 'https://www.googleapis.com/auth/indexing';
 const MAX_ATTEMPTS = 4;
 const RETRY_BASE_DELAY_MS = 1000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 function base64UrlJson(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -51,7 +52,8 @@ async function requestToken(credentials, body, fetchImpl) {
   const response = await fetchImpl(credentials.token_uri || TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body)
+    body: new URLSearchParams(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   });
 
   if (!response.ok) {
@@ -127,14 +129,16 @@ export async function publishUrlNotification(url, type = 'URL_UPDATED', {
         authorization: `Bearer ${accessToken}`,
         'content-type': 'application/json'
       };
-      if (account.quota_project_id) {
-        headers['x-goog-user-project'] = account.quota_project_id;
+      const quotaProject = account.quota_project_id || process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
+      if (quotaProject) {
+        headers['x-goog-user-project'] = quotaProject;
       }
 
       const response = await fetchImpl(INDEXING_API_URL, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ url, type })
+        body: JSON.stringify({ url, type }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
       });
 
       if (response.ok) {
@@ -162,8 +166,10 @@ export async function publishUrlNotification(url, type = 'URL_UPDATED', {
 export async function publishUrlNotifications(urls, options = {}) {
   const results = [];
 
-  for (const url of urls) {
-    results.push(await publishUrlNotification(url, options.type, options));
+  for (const [index, url] of urls.entries()) {
+    const result = await publishUrlNotification(url, options.type, options);
+    results.push(result);
+    options.onResult?.(result, index + 1, urls.length);
   }
 
   return {
