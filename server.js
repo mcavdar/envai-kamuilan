@@ -1035,6 +1035,7 @@ export function isAllowedPdfUrl(url) {
 
 // Safe PDF proxy endpoint
 app.get('/pdf-viewer', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     const rawTargetUrl = req.query.targetUrl;
 
     if (typeof rawTargetUrl !== 'string' || !rawTargetUrl.trim()) {

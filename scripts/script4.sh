@@ -37,10 +37,10 @@ mkdir -p "data/${last%.html}"
 
 
 sudo docker exec -i "$MONGO_CONTAINER" mongosh --eval \
-'db.getSiblingDB("'"$MONGO_DB"'").jobs.renameCollection("jobs_backup030")'
+'db.getSiblingDB("'"$MONGO_DB"'").jobs.renameCollection("jobs_backup031")'
 
 sudo docker exec -i "$MONGO_CONTAINER" mongosh "$MONGO_DB" --quiet --eval \
-'db.jobs_backup030.updateMany({}, {$set:{is_active:false}})'
+'db.jobs_backup031.updateMany({}, {$set:{is_active:false}})'
 
 ###############################################################################
 # Download only new PDFs
@@ -68,7 +68,7 @@ row_count=$(
 sudo docker exec -i "'"$MONGO_CONTAINER"'" \
 mongosh "'"$MONGO_DB"'" \
 --quiet \
---eval "db.jobs_backup030.countDocuments({file_name:\"$escaped_file_name\"})"
+--eval "db.jobs_backup031.countDocuments({file_name:\"$escaped_file_name\"})"
 )
 
 if [[ "$row_count" -gt 0 ]]; then
@@ -79,7 +79,7 @@ if [[ "$row_count" -gt 0 ]]; then
     mongosh "'"$MONGO_DB"'" \
     --quiet \
     --eval "
-        db.jobs_backup030.updateMany({
+        db.jobs_backup031.updateMany({
             file_name: \"$escaped_file_name\"
         }, {\$set:{is_active:true}});
     "
@@ -107,4 +107,13 @@ fi
 # Restore every backed-up job, preserving each job's active state
 ###############################################################################
 sudo docker exec -i "$MONGO_CONTAINER" mongosh "$MONGO_DB" --quiet --eval \
-'db.jobs_backup030.find().forEach(function(doc){db.jobs.insertOne(doc);})'
+'db.jobs_backup031.find().forEach(function(doc){db.jobs.insertOne(doc);})'
+
+cd /home/mc/repos/envai-kamuilan
+
+MONGODB_URI=mongodb://localhost:27017/ilanlar_db \
+  npm run indexing:notify -- --since 24h  --dry-run
+  
+  
+MONGODB_URI=mongodb://localhost:27017/ilanlar_db \
+  npm run indexing:notify -- --since 24h

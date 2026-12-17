@@ -144,6 +144,22 @@ test('static, gone, and not-found pages include one Google tag each', async () =
   }
 });
 
+test('PDF viewer responses tell crawlers not to index them', async () => {
+  const server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/pdf-viewer`);
+
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
+});
+
 test('isAllowedPdfUrl only allows HTTPS sbb.gov.tr URLs', () => {
   assert.equal(isAllowedPdfUrl(new URL('https://kamuilan.sbb.gov.tr/ilan/1.pdf')), true);
   assert.equal(isAllowedPdfUrl(new URL('https://example.com/file.pdf')), false);

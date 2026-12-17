@@ -220,3 +220,10 @@ for file in *.json; do
 done
 
 
+cd /home/mc/repos/envai-kamuilan
+
+MONGODB_URI=mongodb://localhost:27017/ilanlar_db \
+  npm run indexing:notify -- --since 24h  --dry-run
+  
+MONGODB_URI=mongodb://localhost:27017/ilanlar_db \
+  npm run indexing:notify -- --since 24h
