@@ -34,10 +34,13 @@ last=$(printf '%s\n' *.html | sort | tail -n1)
 mkdir -p "data/${last%.html}"
 
 ###############################################################################
-# Backup existing jobs collection
+# Back up existing jobs and mark them inactive before checking the archive
 ###############################################################################
 sudo docker exec -i "$MONGO_CONTAINER" mongosh --eval \
 'db.getSiblingDB("'"$MONGO_DB"'").jobs.renameCollection("jobs_backup1020")'
+
+sudo docker exec -i "$MONGO_CONTAINER" mongosh "$MONGO_DB" --quiet --eval \
+'db.jobs_backup1020.updateMany({}, {$set:{is_active:false}})'
 
 ###############################################################################
 # Download only new PDFs
@@ -76,11 +79,9 @@ if [[ "$row_count" -gt 0 ]]; then
     mongosh "'"$MONGO_DB"'" \
     --quiet \
     --eval "
-        db.jobs_backup1020.find({
+        db.jobs_backup1020.updateMany({
             file_name: \"$escaped_file_name\"
-        }).forEach(function(doc){
-            db.jobs.insertOne(doc);
-        });
+        }, {$set:{is_active:true}});
     "
 
 else
@@ -277,7 +278,7 @@ for file in *.json; do
             | .text? // empty
         ' "$file" |
         jq 'map(. + {file_name:"'"$escaped_file_name"'"})' |
-        jq 'map(. + {file_url:"'"$file"'"})'
+        jq 'map(. + {file_url:"'"$file"'", is_active:true})'
     )
 
     sudo docker exec -i "$MONGO_CONTAINER" \
@@ -288,3 +289,9 @@ for file in *.json; do
     mv "$file" final
 
 done
+
+###############################################################################
+# Restore every backed-up job, preserving each job's active state
+###############################################################################
+sudo docker exec -i "$MONGO_CONTAINER" mongosh "$MONGO_DB" --quiet --eval \
+'db.jobs_backup1020.find().forEach(function(doc){db.jobs.insertOne(doc);})'

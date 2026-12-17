@@ -329,6 +329,17 @@
       box-shadow: 0 4px 14px rgb(23 32 42 / 3%);
     }
 
+    .expired-banner {
+      margin: -16px -16px 14px;
+      padding: 9px 12px;
+      border: 0;
+      color: #fff;
+      background: #b93232;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+    }
+
     .card:hover { border-top-color: var(--accent); }
 
     .card-title {
@@ -864,9 +875,24 @@
       const titleMarkup = job.job_id
         ? `<a class="card-title card-title-link" href="/ilan/${encodeURIComponent(job.job_id)}">${jobTitle}</a>`
         : `<div class="card-title">${jobTitle}</div>`;
+      let endDateExpired = false;
+      if (typeof job.application_end_date === 'string') {
+        const match = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(job.application_end_date.trim());
+        const normalizedDate = match
+          ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`
+          : /^\d{4}-\d{2}-\d{2}$/.test(job.application_end_date.trim())
+            ? job.application_end_date.trim()
+            : '';
+        endDateExpired = normalizedDate ? new Date().toISOString().slice(0, 10) > normalizedDate : false;
+      }
+      const expired = typeof job.is_active === 'boolean' ? !job.is_active : endDateExpired;
+      const expiredBanner = expired
+        ? '<div class="expired-banner">Bu ilanın süresi geçmiştir</div>'
+        : '';
 
       return `
         <article class="card">
+          ${expiredBanner}
           ${titleMarkup}
           <div class="card-subtitle">${escapeHTML(job.organization_name || '')}</div>
           ${job.announcement_title ? `<div class="card-subtitle">${escapeHTML(job.announcement_title)}</div>` : ''}

@@ -9,6 +9,7 @@ import {
   normalizeEmploymentType,
   normalizePdfTarget,
   normalizeSchemaDate,
+  isJobExpired,
   parsePositiveInteger,
   renderJobDetailPage,
 } from '../server.js';
@@ -48,6 +49,15 @@ test('normalizeSchemaDate and normalizeEmploymentType format structured data cor
   assert.equal(normalizeEmploymentType('Sözleşmeli'), 'CONTRACTOR');
 });
 
+test('isJobExpired recognizes inactive records and passed end dates', () => {
+  const now = new Date('2026-12-17T12:00:00.000Z');
+  assert.equal(isJobExpired({ is_active: false }, now), true);
+  assert.equal(isJobExpired({ is_active: true, application_end_date: '16.12.2026' }, now), false);
+  assert.equal(isJobExpired({ application_end_date: '16.12.2026' }, now), true);
+  assert.equal(isJobExpired({ application_end_date: '17.12.2026' }, now), false);
+  assert.equal(isJobExpired({ application_end_date: '2026-12-18' }, now), false);
+});
+
 test('createSearchRegex matches Turkish characters, case variants, and normalized whitespace', () => {
   const search = value => {
     const { $regex, $options } = createSearchRegex(value);
@@ -68,6 +78,7 @@ test('job detail page shows its specific details and matches them in JobPosting 
     specific_requirements: ['Yabancı dil puanı en az 85 olmalıdır'],
     application_method: 'Başvurular çevrimiçi yapılacaktır.',
     application_end_date: '2026-10-13',
+    is_active: false,
     location: 'Istanbul, NONE',
     datePosted: '2026-09-29',
   }, 'https://kamuilan.envai.tr/ilan/example');
@@ -76,11 +87,13 @@ test('job detail page shows its specific details and matches them in JobPosting 
   assert.equal(scripts.length, 1);
   assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
   assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
+  assert.match(html, /Bu ilanın süresi geçmiştir/);
   assert.equal((html.match(/"@type":"JobPosting"/g) || []).length, 1);
   assert.doesNotMatch(html, /itemscope|itemprop=|itemtype=/);
   assert.doesNotMatch(html, /type="`application\/ld\+json`"/);
 
   const structuredData = JSON.parse(scripts[0][1]);
+  assert.equal(structuredData.validThrough, '2026-01-01');
   assert.match(structuredData.description, /İlgili alanda doktora yapmış olmak/);
   assert.match(structuredData.description, /Yabancı dil puanı en az 85 olmalıdır/);
   assert.match(structuredData.description, /2026-10-13/);

@@ -47,6 +47,7 @@ const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_FILTER_LENGTH = 200;
 const MAX_PAGE_NUMBER = 1_000_000;
 const HOME_PAGE_SIZE = 12;
+const EXPIRED_JOB_VALID_THROUGH = '2026-01-01';
 const homepageTemplatePath = path.join(__dirname, 'public', 'index.html');
 const pdfProxyUrl = process.env.PDF_PROXY_URL || 'socks5h://127.0.0.1:1080';
 const pdfProxyAgent = new SocksProxyAgent(pdfProxyUrl, {
@@ -132,7 +133,8 @@ const jobProjection = {
   salary_information: "$extract_result.job_postings.salary_information",
   baseSalary: "$extract_result.job_postings.baseSalary",
   mezuniyet: "$extract_result.job_postings.mezuniyet",
-  created_at: "$created_at"
+  created_at: "$created_at",
+  is_active: { $ifNull: ["$is_active", true] }
 };
 
 function parsePublicJobId(value) {
@@ -304,6 +306,16 @@ export function resolveDatePosted(job = {}) {
     || datePostedFromJobId(job.job_id);
 }
 
+export function isJobExpired(job = {}, now = new Date()) {
+  if (typeof job.is_active === 'boolean') return !job.is_active;
+
+  const endDate = normalizeSchemaDate(job.application_end_date);
+  if (!endDate) return false;
+
+  const today = now.toISOString().slice(0, 10);
+  return today > endDate;
+}
+
 export function isIndexableJobPosting(job) {
   return jobHasStructuredDetails(job) && Boolean(resolveDatePosted(job));
 }
@@ -448,6 +460,10 @@ function renderNotFoundPage() {
 export function renderJobDetailPage(job, pageUrl) {
   const title = job.job_title || 'İlan detayı';
   const organization = job.organization_name || 'Kamu İlanları';
+  const isExpired = isJobExpired(job);
+  const expiredBanner = isExpired
+    ? '<div class="expired-banner" role="status"><strong>Bu ilanın süresi geçmiştir.</strong><span>İlan bilgileri arşiv amacıyla görüntülenmektedir.</span></div>'
+    : '';
   const description = renderJobDescription(job);
   const hasJobDetails = jobHasStructuredDetails(job);
   const hasExtractedContent = description.length > 0;
@@ -466,7 +482,9 @@ export function renderJobDetailPage(job, pageUrl) {
     typeof job.jobLocation === 'string' ? job.jobLocation : job.location
   );
   const normalizedDatePosted = resolveDatePosted(job);
-  const normalizedValidThrough = normalizeSchemaDate(job.application_end_date || job.validThrough);
+  const normalizedValidThrough = isExpired
+    ? EXPIRED_JOB_VALID_THROUGH
+    : normalizeSchemaDate(job.application_end_date || job.validThrough);
   const normalizedEmploymentType = normalizeEmploymentType(job.employment_type || job.employmentType);
   const normalizedBaseSalary = normalizeBaseSalary(job.salary_information || job.baseSalary);
   const includeJobPosting = hasJobDetails && Boolean(normalizedDatePosted);
@@ -544,6 +562,8 @@ export function renderJobDetailPage(job, pageUrl) {
     .description { white-space: pre-line; }
     .button { display: inline-block; margin: 8px 8px 0 0; padding: 9px 13px; border: 0; color: #fff; background: var(--blue); font: inherit; text-decoration: none; cursor: pointer; }
     .button.secondary { color: var(--blue); background: #fff; border: 1px solid var(--blue); }
+    .expired-banner { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 18px; padding: 14px 18px; border: 1px solid #a72d2d; color: #fff; background: #b93232; font-weight: 700; }
+    .expired-banner span { font-weight: 400; }
     @media (max-width: 600px) { article { padding: 22px; } }
   </style>
 </head>
@@ -551,6 +571,7 @@ export function renderJobDetailPage(job, pageUrl) {
   <main>
     <a class="back" href="/">← Tüm ilanlara dön</a>
     <article>
+      ${expiredBanner}
       <h1>${escapeHtml(title)}</h1>
       <p class="organization">${escapeHtml(organization)}</p>
       ${job.announcement_title ? `<p class="meta">${escapeHtml(job.announcement_title)}</p>` : ''}
@@ -744,11 +765,15 @@ export function buildSitemapXml({ homeUrl, jobs }) {
 
 export function renderJobListCard(job) {
   const jobTitle = escapeHtml(job.job_title || 'Unvan belirtilmemiş');
+  const expiredBanner = isJobExpired(job)
+    ? '<div class="expired-banner">Bu ilan’ın süresi geçmiştir</div>'
+    : '';
   const titleMarkup = job.job_id
     ? `<a class="card-title card-title-link" href="/ilan/${encodeURIComponent(job.job_id)}">${jobTitle}</a>`
     : `<div class="card-title">${jobTitle}</div>`;
 
   return `<article class="card">
+          ${expiredBanner}
           ${titleMarkup}
           <div class="card-subtitle">${escapeHtml(job.organization_name || '')}</div>
           ${job.announcement_title ? `<div class="card-subtitle">${escapeHtml(job.announcement_title)}</div>` : ''}
