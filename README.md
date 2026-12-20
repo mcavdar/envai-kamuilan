@@ -28,9 +28,10 @@ The public frontend is served by the Express application. The repository also in
 
 ## SEO
 
-- `GET /` renders the homepage on the server with real `/ilan/<job_id>` links, so crawlers see job listings without JavaScript.
-- `GET /sitemap.xml` lists the homepage and every indexable job posting with `lastmod`/`changefreq`.
+- `GET /` and `GET /api/jobs` list active job postings only; inactive postings remain available through their direct `/ilan/<job_id>` links.
+- `GET /sitemap.xml` lists the homepage and active, indexable job postings with `lastmod`/`changefreq`.
 - `GET /ilan/:jobId` emits `JobPosting` JSON-LD including `datePosted` (falling back to `created_at` or the document ObjectId time) and an `identifier` per posting.
+- `/pdf-viewer` responses include `X-Robots-Tag: noindex, nofollow, noarchive`; keep this route crawlable in `robots.txt` so search engines can read the directive.
 
 ## Google Indexing API
 

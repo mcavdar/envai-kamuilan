@@ -48,6 +48,7 @@ const MAX_FILTER_LENGTH = 200;
 const MAX_PAGE_NUMBER = 1_000_000;
 const HOME_PAGE_SIZE = 12;
 const EXPIRED_JOB_VALID_THROUGH = '2026-01-01';
+const publicJobListingMatch = { is_active: { $ne: false } };
 const homepageTemplatePath = path.join(__dirname, 'public', 'index.html');
 const pdfProxyUrl = process.env.PDF_PROXY_URL || 'socks5h://127.0.0.1:1080';
 const pdfProxyAgent = new SocksProxyAgent(pdfProxyUrl, {
@@ -697,7 +698,10 @@ async function queryJobs({
   pageSize
 }) {
   const skip = (pageNumber - 1) * pageSize;
-  const pipeline = [unwindJobPostingsStage()];
+  const pipeline = [
+    unwindJobPostingsStage(),
+    { $match: publicJobListingMatch }
+  ];
   const match = jobSearchMatch({ unvanFilter, mezuniyetFilter, keywordFilter });
 
   if (Object.keys(match).length) {
@@ -747,7 +751,7 @@ export function buildSitemapXml({ homeUrl, jobs }) {
   ];
 
   for (const job of jobs) {
-    if (!isIndexableJobPosting(job) || !job.job_id) continue;
+    if (isJobExpired(job) || !isIndexableJobPosting(job) || !job.job_id) continue;
 
     const lastmod = lastmodFromJob(job);
     urlEntries.push(
@@ -870,6 +874,7 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const jobs = await Job.aggregate([
       unwindJobPostingsStage(),
+      { $match: publicJobListingMatch },
       { $project: jobProjection }
     ]);
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   app,
+  buildSitemapXml,
   connectDatabase,
   createSearchRegex,
   isAllowedPdfUrl,
@@ -56,6 +57,33 @@ test('isJobExpired recognizes inactive records and passed end dates', () => {
   assert.equal(isJobExpired({ application_end_date: '16.12.2026' }, now), true);
   assert.equal(isJobExpired({ application_end_date: '17.12.2026' }, now), false);
   assert.equal(isJobExpired({ application_end_date: '2026-12-18' }, now), false);
+});
+
+test('sitemap excludes inactive job details but includes active job details', () => {
+  const xml = buildSitemapXml({
+    homeUrl: 'https://kamuilan.envai.tr/',
+    jobs: [
+      {
+        job_id: 'inactive-0',
+        job_title: 'Archived role',
+        job_description: 'Archived details',
+        datePosted: '2026-09-29',
+        is_active: false,
+        loc: 'https://kamuilan.envai.tr/ilan/inactive-0'
+      },
+      {
+        job_id: 'active-0',
+        job_title: 'Current role',
+        job_description: 'Current details',
+        datePosted: '2026-09-29',
+        is_active: true,
+        loc: 'https://kamuilan.envai.tr/ilan/active-0'
+      }
+    ]
+  });
+
+  assert.doesNotMatch(xml, /\/ilan\/inactive-0/);
+  assert.match(xml, /\/ilan\/active-0/);
 });
 
 test('createSearchRegex matches Turkish characters, case variants, and normalized whitespace', () => {
