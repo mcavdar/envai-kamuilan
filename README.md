@@ -42,7 +42,10 @@ node scripts/notify-google-indexing.mjs --since 24h --dry-run   # preview
 node scripts/notify-google-indexing.mjs --since 24h             # publish URL_UPDATED
 node scripts/notify-google-indexing.mjs --job <mongoId|jobId>   # single job
 node scripts/notify-google-indexing.mjs --job <id> --type URL_DELETED
+node scripts/notify-google-indexing.mjs --inactive-only --type URL_DELETED --since all --dry-run
 ```
+
+Use `--inactive-only` to send `URL_DELETED` notifications for jobs in `jobs` where `is_active` is `false`. This only notifies Google; it does not modify or delete MongoDB documents. Remove `--dry-run` to publish the notifications.
 
 To notify Google about jobs that disappeared from the source site, run after an ingestion pass against the backup collection — `--only-missing` keeps only documents whose `_id` is no longer in `jobs`:
 

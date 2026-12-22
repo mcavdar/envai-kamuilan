@@ -8,6 +8,7 @@
 //   node scripts/notify-google-indexing.mjs --since 7d
 //   node scripts/notify-google-indexing.mjs --job <mongoId|publicJobId>
 //   node scripts/notify-google-indexing.mjs --job <id> --type URL_DELETED
+//   node scripts/notify-google-indexing.mjs --inactive-only --type URL_DELETED --since all
 //   node scripts/notify-google-indexing.mjs --collection jobs_backup027 \
 //       --only-missing --type URL_DELETED --since all
 //   node scripts/notify-google-indexing.mjs --collection jobs_backup027 \
@@ -46,6 +47,8 @@ Options:
                     (e.g. a jobs_backup* collection)
   --only-missing    With --collection: only notify documents whose _id is no
                     longer present in the "jobs" collection
+  --inactive-only   Only notify documents with is_active: false (requires
+                    --type URL_DELETED)
   --type <type>     URL_UPDATED (default) or URL_DELETED
   --limit <n>       Maximum number of job documents to process
   --skip <n>        Skip the first n URLs (for batching large runs across days)
@@ -63,6 +66,7 @@ function parseArgs(argv) {
     job: null,
     collection: 'jobs',
     onlyMissing: false,
+    inactiveOnly: false,
     skip: 0,
     maxUrls: Number.POSITIVE_INFINITY
   };
@@ -81,6 +85,7 @@ function parseArgs(argv) {
     else if (arg === '--job') options.job = next();
     else if (arg === '--collection') options.collection = next();
     else if (arg === '--only-missing') options.onlyMissing = true;
+    else if (arg === '--inactive-only') options.inactiveOnly = true;
     else if (arg === '--type') options.type = next().toUpperCase();
     else if (arg === '--limit') options.limit = Number(next());
     else if (arg === '--skip') options.skip = Number(next());
@@ -98,6 +103,10 @@ function parseArgs(argv) {
 
   if (options.onlyMissing && options.collection === 'jobs') {
     throw new Error('--only-missing requires --collection to point at a different collection');
+  }
+
+  if (options.inactiveOnly && options.type !== 'URL_DELETED') {
+    throw new Error('--inactive-only requires --type URL_DELETED');
   }
 
   for (const [name, value] of [['--skip', options.skip], ['--max-urls', options.maxUrls]]) {
@@ -197,8 +206,9 @@ async function main() {
   const source = mongoose.connection.collection(options.collection);
 
   let docs;
+  const filter = options.inactiveOnly ? { is_active: false } : {};
   if (options.job) {
-    const doc = await source.findOne({ _id: parseJobObjectId(options.job) });
+    const doc = await source.findOne({ _id: parseJobObjectId(options.job), ...filter });
     docs = doc ? [doc] : [];
     if (!docs.length) {
       console.log(`No job document found for ${options.job} in ${options.collection}`);
@@ -208,7 +218,7 @@ async function main() {
     const sinceDate = parseSince(options.since);
     const sinceObjectId = mongoose.Types.ObjectId.createFromTime(Math.floor(sinceDate.getTime() / 1000));
     docs = await source
-      .find({ _id: { $gte: sinceObjectId } })
+      .find({ _id: { $gte: sinceObjectId }, ...filter })
       .sort({ _id: 1 })
       .limit(Number.isFinite(options.limit) ? options.limit : 0)
       .toArray();

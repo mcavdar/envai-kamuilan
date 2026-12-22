@@ -574,6 +574,37 @@
       font-size: 13px;
     }
 
+    .mcp-providers {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .mcp-provider {
+      display: flex;
+      min-height: 76px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+      padding: 12px 14px;
+      border: 1px solid #d5e5de;
+      border-radius: 4px;
+      color: var(--ink);
+      background: rgb(255 255 255 / 72%);
+      text-decoration: none;
+    }
+
+    .mcp-provider:hover { border-color: var(--green); }
+
+    .mcp-provider strong { font-size: 14px; }
+
+    .mcp-provider span {
+      color: var(--green);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
     .mcp-connect {
       display: flex;
       align-items: center;
@@ -670,6 +701,7 @@
       .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .mcp-features { grid-template-columns: 1fr; }
+      .mcp-providers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 600px) {
@@ -694,6 +726,7 @@
       .mcp-section { margin-top: 22px; }
       .mcp-connect { align-items: flex-start; flex-direction: column; }
       .mcp-actions { flex-wrap: wrap; }
+      .mcp-providers { grid-template-columns: 1fr; }
       .site-footer-inner { width: min(calc(100% - 28px), var(--max-width)); align-items: flex-start; flex-direction: column; gap: 16px; }
     }
   </style>
@@ -773,9 +806,28 @@
             <p>Bir ilanın detaylarını ve varsa ilan belgesi bağlantısını asistanınızdan alın.</p>
           </article>
         </div>
+        <p class="mcp-connect-copy">Kullandığınız asistana göre kurulum adımlarını açın:</p>
+        <nav class="mcp-providers" aria-label="MCP istemci kurulum bağlantıları">
+          <a class="mcp-provider" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">
+            <strong>ChatGPT</strong>
+            <span>ChatGPT’te sunucu ekle ↗</span>
+          </a>
+          <a class="mcp-provider" href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" target="_blank" rel="noopener noreferrer">
+            <strong>Claude</strong>
+            <span>Kurulum rehberi ↗</span>
+          </a>
+          <a class="mcp-provider" href="https://google-gemini.github.io/gemini-cli/docs/tools/mcp-server.html" target="_blank" rel="noopener noreferrer">
+            <strong>Gemini CLI</strong>
+            <span>Kurulum rehberi ↗</span>
+          </a>
+          <a class="mcp-provider" href="https://code.visualstudio.com/docs/agent-customization/mcp-servers" target="_blank" rel="noopener noreferrer">
+            <strong>VS Code / Copilot</strong>
+            <span>Kurulum rehberi ↗</span>
+          </a>
+        </nav>
         <div class="mcp-connect">
           <div>
-            <p class="mcp-connect-copy">MCP istemcinizin sunucu ayarlarına bu adresi ekleyin:</p>
+            <p class="mcp-connect-copy">Kurulum sırasında sunucu adresi olarak bunu kullanın:</p>
             <code class="mcp-endpoint" id="mcpEndpoint">https://kamuilan.envai.tr/mcp</code>
           </div>
           <div class="mcp-actions">

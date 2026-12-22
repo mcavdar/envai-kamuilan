@@ -161,6 +161,10 @@ test('static, gone, and not-found pages include one Google tag each', async () =
     assert.equal(notFoundResponse.status, 404);
     assert.equal(goneResponse.status, 410);
     assert.match(goneHtml, /410 · İlan artık mevcut değil/);
+    assert.match(homeHtml, /href="https:\/\/chatgpt\.com\/plugins"/);
+    assert.match(homeHtml, /href="https:\/\/support\.claude\.com\/en\/articles\/11175166-get-started-with-custom-connectors-using-remote-mcp"/);
+    assert.match(homeHtml, /href="https:\/\/google-gemini\.github\.io\/gemini-cli\/docs\/tools\/mcp-server\.html"/);
+    assert.match(homeHtml, /href="https:\/\/code\.visualstudio\.com\/docs\/agent-customization\/mcp-servers"/);
     for (const html of [homeHtml, notFoundHtml, goneHtml]) {
       assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
       assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
