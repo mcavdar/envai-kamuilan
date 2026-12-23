@@ -122,6 +122,27 @@
 
     .header-note:hover { color: var(--blue); }
 
+    .header-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .header-premium {
+      padding: 8px 11px;
+      border: 1px solid var(--blue);
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .header-premium:hover {
+      color: #fff;
+      background: var(--blue);
+    }
+
     .page { padding: 32px 0 48px; }
 
     .intro {
@@ -710,6 +731,8 @@
       .header-inner { min-height: 68px; }
       .brand-subtitle,
       .header-note { display: none; }
+      .header-links { gap: 0; }
+      .header-premium { padding: 7px 9px; font-size: 12px; }
       .page { padding: 24px 0 36px; }
       .intro { padding-bottom: 16px; }
       h1 { font-size: 2.25rem; }
@@ -751,7 +774,10 @@
         <span class="brand-name">Kamu İlanları</span>
         <span class="brand-subtitle">Akademik ve kamu iş ilanları</span>
       </a>
-      <a class="header-note" href="#mcp">MCP ile asistanınızda kullanın ↗</a>
+      <nav class="header-links" aria-label="Site bağlantıları">
+        <a class="header-note" href="#mcp">MCP ile asistanınızda kullanın ↗</a>
+        <a class="header-premium" href="/premium.html">Premium üyelik</a>
+      </nav>
     </div>
   </header>
 

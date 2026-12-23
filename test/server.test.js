@@ -151,13 +151,16 @@ test('static, gone, and not-found pages include one Google tag each', async () =
   try {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
     const homeResponse = await fetch(baseUrl);
+    const premiumResponse = await fetch(`${baseUrl}/premium.html`);
     const notFoundResponse = await fetch(`${baseUrl}/not-a-real-page`);
     const goneResponse = await fetch(`${baseUrl}/ilan/not-a-real-job`);
     const homeHtml = await homeResponse.text();
+    const premiumHtml = await premiumResponse.text();
     const notFoundHtml = await notFoundResponse.text();
     const goneHtml = await goneResponse.text();
 
     assert.equal(homeResponse.status, 200);
+    assert.equal(premiumResponse.status, 200);
     assert.equal(notFoundResponse.status, 404);
     assert.equal(goneResponse.status, 410);
     assert.match(goneHtml, /410 · İlan artık mevcut değil/);
@@ -165,7 +168,12 @@ test('static, gone, and not-found pages include one Google tag each', async () =
     assert.match(homeHtml, /href="https:\/\/support\.claude\.com\/en\/articles\/11175166-get-started-with-custom-connectors-using-remote-mcp"/);
     assert.match(homeHtml, /href="https:\/\/google-gemini\.github\.io\/gemini-cli\/docs\/tools\/mcp-server\.html"/);
     assert.match(homeHtml, /href="https:\/\/code\.visualstudio\.com\/docs\/agent-customization\/mcp-servers"/);
-    for (const html of [homeHtml, notFoundHtml, goneHtml]) {
+    assert.match(homeHtml, /href="\/premium\.html">Premium üyelik<\/a>/);
+    assert.match(premiumHtml, /Takip ettiğiniz kelimelerle eşleşen yeni bir ilan yayınlandığında e-posta ile haberdar olun/);
+    assert.match(premiumHtml, /mailto:mc@envai\.tr\?subject=Premium%20/);
+    assert.match(premiumHtml, /Takip%20etmek%20istedi%C4%9Fim%20anahtar%20kelimeler/);
+    assert.doesNotMatch(premiumHtml, /(?:₺|TL|TRY|\bFiyat\b|\bÜcret\b)/i);
+    for (const html of [homeHtml, premiumHtml, notFoundHtml, goneHtml]) {
       assert.equal((html.match(/GTM-5ZGS3VKJ/g) || []).length, 1);
       assert.match(html, /function gtag\(\)\{dataLayer\.push\(arguments\);\}/);
     }

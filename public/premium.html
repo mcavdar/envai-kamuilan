@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5ZGS3VKJ"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Premium Üyelik | Kamu İlanları</title>
+  <meta name="description" content="İlginizi çeken anahtar kelimeleri takip edin ve eşleşen yeni kamu ilanlarından e-postayla haberdar olun." />
+  <style>
+    :root {
+      --ink: #17202a;
+      --ink-soft: #53606b;
+      --blue: #145da0;
+      --blue-dark: #0e4679;
+      --paper: #fff;
+      --wash: #f4f6f8;
+      --line: #d9e0e6;
+      --accent: #d96b3f;
+      --max-width: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--wash);
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--blue); }
+
+    .site-header,
+    .site-footer { background: var(--paper); }
+
+    .site-header { border-bottom: 1px solid var(--line); }
+
+    .header-inner,
+    main,
+    .site-footer-inner {
+      width: min(calc(100% - 48px), var(--max-width));
+      margin: 0 auto;
+    }
+
+    .header-inner {
+      display: flex;
+      min-height: 78px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 13px;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 2px solid var(--blue);
+      color: var(--blue);
+      font: 700 20px/1 Georgia, serif;
+    }
+
+    .brand-name {
+      font: 700 22px Georgia, "Times New Roman", serif;
+      letter-spacing: -.02em;
+    }
+
+    .home-link { font-size: 14px; text-decoration: none; }
+    .home-link:hover { text-decoration: underline; }
+
+    main { padding: 64px 0 76px; }
+
+    .membership {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: clamp(24px, 5vw, 52px);
+      border: 1px solid var(--line);
+      border-top: 4px solid var(--blue);
+      background: var(--paper);
+      box-shadow: 0 12px 32px rgb(23 32 42 / 5%);
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      max-width: 680px;
+      margin: 0 0 16px;
+      font: 400 clamp(2.2rem, 6vw, 3.8rem)/1.04 Georgia, "Times New Roman", serif;
+      letter-spacing: -.045em;
+    }
+
+    .intro {
+      max-width: 650px;
+      margin: 0 0 30px;
+      color: var(--ink-soft);
+      font-size: 17px;
+    }
+
+    .benefit {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 14px;
+      padding: 20px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .benefit-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 1px solid #b8cee0;
+      color: var(--blue);
+      background: #f1f6fa;
+      font-weight: 700;
+    }
+
+    .benefit h2 {
+      margin: 0 0 5px;
+      font-size: 17px;
+    }
+
+    .benefit p {
+      margin: 0;
+      color: var(--ink-soft);
+      font-size: 14px;
+    }
+
+    .contact-box {
+      margin-top: 16px;
+      padding: 22px;
+      background: var(--wash);
+    }
+
+    .contact-box h2 {
+      margin: 0 0 7px;
+      font: 400 23px Georgia, "Times New Roman", serif;
+    }
+
+    .contact-box p {
+      margin: 0 0 16px;
+      color: var(--ink-soft);
+      font-size: 14px;
+    }
+
+    .contact-button {
+      display: inline-flex;
+      min-height: 46px;
+      align-items: center;
+      padding: 10px 16px;
+      border: 1px solid var(--blue);
+      color: #fff;
+      background: var(--blue);
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .contact-button:hover { background: var(--blue-dark); }
+
+    .site-footer { border-top: 1px solid var(--line); }
+
+    .site-footer-inner {
+      display: flex;
+      min-height: 82px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 0;
+      color: var(--ink-soft);
+      font-size: 13px;
+    }
+
+    .site-footer-inner p { margin: 0; }
+
+    @media (max-width: 600px) {
+      .header-inner,
+      main,
+      .site-footer-inner { width: min(calc(100% - 28px), var(--max-width)); }
+      .header-inner { min-height: 68px; }
+      .brand-name { font-size: 19px; }
+      .brand-mark { width: 34px; height: 34px; }
+      .home-link { font-size: 12px; }
+      main { padding: 32px 0 44px; }
+      .benefit { grid-template-columns: 36px 1fr; gap: 10px; }
+      .benefit-mark { width: 32px; height: 32px; }
+      .contact-box { padding: 18px; }
+      .site-footer-inner { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Kamu İlanları ana sayfa">
+        <span class="brand-mark" aria-hidden="true">K</span>
+        <span class="brand-name">Kamu İlanları</span>
+      </a>
+      <a class="home-link" href="/">← İlanlara dön</a>
+    </div>
+  </header>
+
+  <main>
+    <article class="membership">
+      <p class="eyebrow">Kamu İlanları · Premium</p>
+      <h1>Size uygun ilanları kaçırmayın.</h1>
+      <p class="intro">İlginizi çeken anahtar kelimeleri takip listenize ekleyin. Takip ettiğiniz kelimelerle eşleşen yeni bir ilan yayınlandığında e-posta ile haberdar olun.</p>
+
+      <section class="benefit">
+        <span class="benefit-mark" aria-hidden="true">1</span>
+        <div>
+          <h2>İlgilendiğiniz kelimeleri belirleyin</h2>
+          <p>Örneğin unvan, uzmanlık alanı, şehir veya başka bir arama terimini takip etmek için paylaşın.</p>
+        </div>
+      </section>
+
+      <section class="benefit">
+        <span class="benefit-mark" aria-hidden="true">2</span>
+        <div>
+          <h2>Yeni eşleşmelerden e-postayla haberdar olun</h2>
+          <p>Takip listenizdeki kelimelerle eşleşen yeni iş ilanları çıktığında size bildirim e-postası gönderilsin.</p>
+        </div>
+      </section>
+
+      <section class="benefit">
+        <span class="benefit-mark" aria-hidden="true">3</span>
+        <div>
+          <h2>Takip listenizi ihtiyacınıza göre oluşturun</h2>
+          <p>Hangi kelimeleri takip etmek istediğinizi bize iletin; üyelik ve bildirimler hakkında sizinle iletişime geçelim.</p>
+        </div>
+      </section>
+
+      <section class="contact-box" aria-labelledby="contact-heading">
+        <h2 id="contact-heading">Premium üyelik hakkında bilgi alın</h2>
+        <p>E-posta taslağında üyelik talebiniz ve takip etmek istediğiniz anahtar kelimeler için hazır bir mesaj bulunur. Dilerseniz göndermeden önce düzenleyebilirsiniz.</p>
+        <a class="contact-button" href="mailto:mc@envai.tr?subject=Premium%20%C3%9Cyelik%20ve%20Anahtar%20Kelime%20Takibi&body=Merhaba%2C%0A%0APremium%20%C3%BCyelik%20hakk%C4%B1nda%20bilgi%20almak%20ve%20anahtar%20kelime%20takibi%20ba%C5%9Flatmak%20istiyorum.%0A%0ATakip%20etmek%20istedi%C4%9Fim%20anahtar%20kelimeler%3A%0A%0A%0ATe%C5%9Fekk%C3%BCrler.">E-posta ile bilgi alın <span aria-hidden="true">↗</span></a>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <p>Kamu ve akademik ilanları tek yerde takip edin.</p>
+      <a href="/">Kamu İlanları ana sayfa</a>
+    </div>
+  </footer>
+</body>
+</html>
